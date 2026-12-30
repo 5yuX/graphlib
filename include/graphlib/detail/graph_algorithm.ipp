@@ -9,7 +9,6 @@
 #include <vector>
 #include <unordered_set>
 #include <utility>
-#include <vector>
 #include <optional>
 
 namespace graphlib::detail {
@@ -33,30 +32,38 @@ bool dfs_visit(
     return dfs(dfs, start);
 }
 
-void dfsap(const Graph* g,VertexId& root,bool deep,VertexId& u,EdgeId& pa,
-    std::unordered_set<EdgeId>&M,std::unordered_set<VertexId>&visited,
-    std::unordered_set<VertexId>&saturated,std::vector<EdgeId>& P){
+inline bool dfsap(const Graph& g, VertexId u, bool deep,
+    const std::unordered_set<EdgeId>& M, std::unordered_set<VertexId>& visited,
+    const std::unordered_set<VertexId>& saturated, std::vector<EdgeId>& P){
     visited.insert(u);
-    if(!saturated.contains(u) && u!=root){
-        P.push_back(pa);
-        return;
-    }else {
-        for(auto edid:g->incident_edges(u)){
-            Edge ed=g->edge(edid);
-            VertexId v = ed.u==u?ed.v:ed.u;
-            if(!visited.contains(v) && (deep^M.contains(edid))){
-                auto P_copy=P;
-                if(u!=root)P_copy.push_back(pa);
-                detail::dfsap(g, root, !deep, v, edid, M, visited, saturated, P_copy);
-                if(!P_copy.empty()){
-                    P=std::move(P_copy);
-                    return;
-                }
-            }
+    if(!deep && !saturated.contains(u))return true;
+    for(auto id:g.incident_edges(u)){
+        Edge ed=g.edge(id);
+        VertexId v=ed.u==u?ed.v:ed.u;
+        if(visited.contains(v) || deep==M.contains(id))continue;
+        P.push_back(id);
+        if(dfsap(g,v,!deep,M,visited,saturated,P))return true;
+        P.pop_back();
+    }
+    return false;
+}
+
+template<class G>
+inline std::vector<VertexId> bfs_order(const G& g){
+    std::vector<VertexId> order;
+    std::unordered_set<VertexId> visited;
+    std::queue<VertexId> Q;
+    for(auto s:g.vertices()){
+        if(!visited.insert(s).second)continue;
+        Q.push(s);
+        while(!Q.empty()){
+            VertexId u=Q.front();Q.pop();
+            order.push_back(u);
+            for(auto v:g.neighbors(u))
+                if(visited.insert(v).second)Q.push(v);
         }
     }
-    P.clear();
-    return;
+    return order;
 }
 } // namespace graphlib::detail
 namespace graphlib {    
@@ -117,7 +124,7 @@ namespace graphlib {
         }
         return components;
     }
-    inline std::vector<VertexId> Graph::cutting_vertexs()const{                
+    inline std::vector<VertexId> Graph::cutting_vertices()const{
         std::unordered_set<VertexId>cutvertex;  
         size_t time=0;
         auto vertexset=vertices();      
@@ -167,33 +174,63 @@ namespace graphlib {
             if (!d.contains(v)) dfs(v, std::nullopt);
         return result;
     }
-    inline std::vector<VertexId> Graph::shortest_walk(VertexId s,VertexId e) const{
-        if (!has_vertex(s) || !has_vertex(e)) 
-            throw std::out_of_range("vertex does not exist");
-
-        std::vector<VertexId>r;
-        if(s==e)return {s};
-        std::unordered_map<VertexId, VertexId> p;
-        std::queue<VertexId>Q;
+    inline std::vector<VertexId> Graph::bfs_order() const {
+        return detail::bfs_order(*this);
+    }
+    inline std::vector<std::size_t> Graph::degree_sequence() const {
+        std::vector<std::size_t> res;
+        for(auto v:vertices())res.push_back(degree(v));
+        std::sort(res.begin(),res.end(),std::greater<>());
+        return res;
+    }
+    inline bool Graph::is_tree() const {
+        return !empty() && edge_count()==vertex_count()-1 && is_connected();
+    }
+    namespace detail {
+    template<class G>
+    inline std::vector<VertexId> shortest_walk(const G& g,VertexId s,VertexId e){
+        if(!g.has_vertex(s) || !g.has_vertex(e))throw std::out_of_range("vertex does not exist");
+        std::unordered_map<VertexId,VertexId> p;
+        std::queue<VertexId> Q;
         Q.push(s);
         p[s]=s;
-        std::function<bool()> bfs = [&]() -> bool {
-            if (Q.empty()) return false;
-            VertexId cur = Q.front();
-            Q.pop();
-            for (VertexId x : neighbors(cur)) {
-                if (p.contains(x)) continue;
-                p[x] = cur;
-                if (x == e) return true;
-                Q.push(x);
+        while(!Q.empty() && !p.contains(e)){
+            VertexId u=Q.front();Q.pop();
+            for(auto v:g.neighbors(u)){
+                if(!p.emplace(v,u).second)continue;
+                if(v==e)break;
+                Q.push(v);
             }
-            return bfs();
-        };
-        if (!bfs()) return {};
-        for (VertexId v = e; v != s; v = p.at(v))r.push_back(v);
-        r.push_back(s);
-        std::reverse(r.begin(), r.end());
-        return r;
+        }
+        if(!p.contains(e))return {};
+        std::vector<VertexId> res;
+        for(VertexId v=e;v!=s;v=p.at(v))res.push_back(v);
+        res.push_back(s);
+        std::reverse(res.begin(),res.end());
+        return res;
+    }
+    }
+    inline std::vector<VertexId> Graph::shortest_walk(VertexId s,VertexId e) const {
+        return detail::shortest_walk(*this,s,e);
+    }
+    inline bool Graph::is_bipartite() const {
+        return empty() || !is_bipartite_graph().empty();
+    }
+    inline bool Graph::has_eulerian_circuit() const {
+        for(auto v:vertices())if(degree(v)%2)return false;
+        return has_eulerian_trail();
+    }
+    inline bool Graph::has_eulerian_trail() const {
+        std::unordered_set<VertexId> visited;
+        std::size_t odd=0;
+        for(auto v:vertices()){
+            auto d=degree(v);
+            if(!d)continue;
+            if(d%2 && ++odd>2)return false;
+            if(visited.empty())detail::dfs_visit(*this,v,visited,[](VertexId){return false;});
+            if(!visited.contains(v))return false;
+        }
+        return true;
     }
     inline std::unordered_set<VertexId> Graph::is_bipartite_graph() const{
         std::unordered_set<VertexId> X;
@@ -280,6 +317,70 @@ namespace graphlib {
         std::reverse(res.begin(), res.end());
         return res;
     }
+    inline std::vector<EdgeId> Graph::eulerian_trail_Fleury() const {
+        std::optional<VertexId> start;
+        std::size_t odd=0;
+        for(auto v:vertices()){
+            if(!degree(v))continue;
+            if(!start)start=v;
+            if(degree(v)%2){
+                start=v;
+                if(++odd>2)return {};
+            }
+        }
+        if(!start)return {};
+        std::unordered_set<EdgeId> used;
+        auto bridge=[&](VertexId u,VertexId v,EdgeId skip){
+            std::unordered_set<VertexId> visited{u};
+            std::vector<VertexId> S{u};
+            while(!S.empty()){
+                VertexId x=S.back();S.pop_back();
+                if(x==v)return false;
+                for(auto id:incident_edges(x)){
+                    if(id==skip || used.contains(id))continue;
+                    Edge ed=edge(id);
+                    VertexId y=ed.u==x?ed.v:ed.u;
+                    if(visited.insert(y).second)S.push_back(y);
+                }
+            }
+            return true;
+        };
+        std::vector<EdgeId> res;
+        VertexId u=*start;
+        while(res.size()<edge_count()){
+            std::optional<EdgeId> next;
+            for(auto id:incident_edges(u)){
+                if(used.contains(id))continue;
+                next=id;
+                Edge ed=edge(id);
+                if(!bridge(u,ed.u==u?ed.v:ed.u,id))break;
+            }
+            if(!next)return {};
+            used.insert(*next);
+            res.push_back(*next);
+            Edge ed=edge(*next);
+            u=ed.u==u?ed.v:ed.u;
+        }
+        return res;
+    }
+    inline std::unordered_map<EdgeId,Edge> Graph::strong_orientation() const {
+        if(!is_connected() || !cutting_edges().empty())
+            throw std::domain_error("strong orientation requires a connected bridgeless graph");
+        std::unordered_map<EdgeId,Edge> arcs;
+        std::unordered_set<VertexId> visited;
+        std::function<void(VertexId)> dfs=[&](VertexId u){
+            visited.insert(u);
+            for(auto id:incident_edges(u)){
+                if(arcs.contains(id))continue;
+                Edge ed=edge(id);
+                VertexId v=ed.u==u?ed.v:ed.u;
+                arcs.emplace(id,Edge{u,v});
+                if(!visited.contains(v))dfs(v);
+            }
+        };
+        if(!empty())dfs(vertices().front());
+        return arcs;
+    }
     inline std::vector<std::vector<EdgeId>> Graph::blocks() const {
         std::vector<std::vector<EdgeId>>res;
         auto vr=vertices();
@@ -337,9 +438,7 @@ namespace graphlib {
             for(auto u:X){
                 P.clear();
                 if(!visited.contains(u) && !saturated.contains(u)){                    
-                    EdgeId x=0;
-                    detail::dfsap(this, u,true, u, x, M, visited, saturated, P);
-                    if(!P.empty()){
+                    if(detail::dfsap(*this,u,true,M,visited,saturated,P)){
                         bool in=true;
                         for(auto it:P){
                             if(in)M.insert(it);
@@ -360,10 +459,15 @@ namespace graphlib {
     inline std::unordered_set<EdgeId> Graph::maximum_matching_HK() const {
         auto X=is_bipartite_graph();
         if(X.empty())return {};
-        std::unordered_set<EdgeId>M;
-        std::unordered_set<VertexId>saturated;
+        // HKInit：先用极大匹配饱和一部分顶点
+        auto M=maximal_matching();
+        std::unordered_set<VertexId> saturated;
+        for(auto id:M){
+            Edge ed=edge(id);
+            saturated.insert(ed.u);
+            saturated.insert(ed.v);
+        }
         std::vector<EdgeId> P;
-        
         do {
             P.clear();
             std::queue<VertexId>Q;
@@ -430,5 +534,13 @@ namespace graphlib {
             for (EdgeId id : P)  if (!M.insert(id).second) M.erase(id);            
         }while (!P.empty());
         return M;
+    }
+    inline std::optional<std::unordered_set<EdgeId>> Graph::bipartite_matching() const {
+        if(!is_bipartite())return std::nullopt;
+        return maximum_matching_HK();
+    }
+    inline bool Graph::has_perfect_bipartite_matching() const {
+        auto M=bipartite_matching();
+        return M && M->size()*2==vertex_count();
     }
 }

@@ -13,6 +13,8 @@ namespace graphlib {
 class DirectedGraph {
 public:
     virtual ~DirectedGraph() = default;
+    AdjacencyList adjacency_list() const { return detail::adjacency_list(*this, true); }
+    AdjacencyMatrix adjacency_matrix() const { return detail::adjacency_matrix(*this, true); }
     bool add_vertex(VertexId v) {
         if (has_vertex(v)) return false;
         do_add_vertex(v);
@@ -203,6 +205,15 @@ public:
             }
         return remap;
     }
+    // 沿出弧遍历，弱连通性判定忽略方向
+    std::vector<VertexId> dfs_order() const;
+    std::vector<VertexId> bfs_order() const;
+    std::vector<VertexId> shortest_walk(VertexId s,VertexId e) const;
+    bool is_reachable(VertexId s,VertexId e) const;
+    bool is_weakly_connected() const;
+    bool is_strongly_connected() const;
+    // 缩点返回原顶点到分量编号的映射
+    std::unordered_map<VertexId,VertexId> condensation_into(DirectedGraph& out) const;
     //强连通分支
     std::vector<std::vector<VertexId>> strongly_connected_component_Tarjan () const;
 protected:

@@ -5,3 +5,7 @@
 
 !/README.md
 !/.gitignore
+!/CMakeLists.txt
+!/examples/
+!/examples/*.cpp
+!/run.sh

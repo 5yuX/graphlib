@@ -57,6 +57,37 @@ namespace graphlib::detail {
 namespace graphlib {    
     template<class Storage, class Weight>
     requires GraphStorage<Storage>
+    inline auto WeightedGraph<Storage, Weight>::shortest_distance_Bellman_Ford(VertexId s) const
+        -> DistanceMap {
+        static_assert(std::is_arithmetic_v<Weight> && !std::is_same_v<Weight,bool>,
+            "numeric weights required");
+        if(!has_vertex(s))throw std::out_of_range("source vertex not found");
+
+        DistanceMap d;
+        d.emplace(s,Weight{0});
+        const auto vr=vertices();
+        for(std::size_t i=0;i<vr.size();++i){
+            bool changed=false;
+            for(auto u:vr){
+                if(!d.contains(u))continue;
+                for(auto id:outgoing_edges(u)){
+                    VertexId v=target(u,id);
+                    Weight wt=weight(id);
+                    if constexpr(std::is_floating_point_v<Weight>)
+                        if(!std::isfinite(wt))throw std::invalid_argument("non-finite edge weight");
+                    Weight nd=detail::checked_distance_add(d.at(u),wt);
+                    if(d.contains(v) && d.at(v)<=nd)continue;
+                    if(i==vr.size()-1)throw std::domain_error("negative cycle detected");
+                    d[v]=nd;
+                    changed=true;
+                }
+            }
+            if(!changed)break;
+        }
+        return d;
+    }
+    template<class Storage, class Weight>
+    requires GraphStorage<Storage>
     inline std::unordered_map<VertexId, Weight>  
     WeightedGraph<Storage, Weight>::shortest_distance_Dijkstra(VertexId u) const {
         static_assert(std::is_arithmetic_v<Weight> && !std::is_same_v<Weight, bool>,
@@ -73,7 +104,7 @@ namespace graphlib {
             auto [dv, v]  =Q.top();
             Q.pop();
             if (dv > dis.at(v)) continue;
-            for(auto id:incident_edges(v)){
+            for(auto id:outgoing_edges(v)){
                 Weight wt = weight(id);                
                 if (wt < Weight{0}) {
                     throw std::invalid_argument( "Dijkstra requires nonnegative weights" );
@@ -117,7 +148,7 @@ namespace graphlib {
         for (auto u : vr) dis[u].emplace(u, Weight{0});
         for (auto u : vr) {
             auto& row = dis.at(u);
-            for (auto id : incident_edges(u)) {
+            for (auto id : outgoing_edges(u)) {
                 Weight wt = weight(id);
                 if constexpr (std::is_floating_point_v<Weight>) {
                     if (!std::isfinite(wt))
@@ -172,7 +203,7 @@ namespace graphlib {
         for (size_t i = 1; i < vr.size(); ++i) {
             bool changed = false;
             for (auto v : vr) {
-                for (auto id : incident_edges(v)) {
+                for (auto id : outgoing_edges(v)) {
                     Edge ed = edge(id);
                     VertexId w = ed.u == v ? ed.v : ed.u;
                     Weight wt = weight(id);
@@ -190,7 +221,7 @@ namespace graphlib {
             if (!changed) break;
         }
         for (auto v : vr) {
-            for (auto id : incident_edges(v)) {
+            for (auto id : outgoing_edges(v)) {
                 Edge ed = edge(id);
                 VertexId w = ed.u == v ? ed.v : ed.u;
                 Weight wt = weight(id);
@@ -214,7 +245,7 @@ namespace graphlib {
                 auto [dv, v] = Q.top();
                 Q.pop();
                 if (dv > d.at(v)) continue;
-                for (auto id : incident_edges(v)) {
+                for (auto id : outgoing_edges(v)) {
                     Edge ed = edge(id);
                     VertexId w = ed.u == v ? ed.v : ed.u;
                     Weight wt = detail::checked_distance_sub(
@@ -251,36 +282,37 @@ namespace graphlib {
     requires GraphStorage<Storage>    
     inline std::vector<EdgeId> WeightedGraph<Storage, Weight>::
     minimum_spanning_tree_Prim() const requires std::derived_from<Storage, Graph> {
-        if(edge_count()==0)return {};
+        const auto vr = vertices();
+        if (vr.empty()) return {};
+        if constexpr (std::is_floating_point_v<Weight>) {
+            for (EdgeId id : edge_ids())
+                if (!std::isfinite(weight(id)))
+                    throw std::invalid_argument("Prim requires finite edge weights");
+        }
 
         std::vector<EdgeId> t;
         std::set<std::pair<Weight, VertexId>> mw;
-        std::unordered_map<VertexId, Weight>d;
         std::unordered_map<VertexId, EdgeId> p;
-        auto vr=vertices();
-        std::unordered_set<VertexId>Q(vr.begin(),vr.end());
-
-        mw.insert({0,vr.front()});
-        VertexId r = vr.front();
-
-        for(int k=0;k<vertex_count();k++){
-            auto x = *mw.begin();
-            while (x.first !=d[x.second]) {
-                mw.erase(mw.begin());
-                x=*mw.begin();
-            }
-            VertexId v = x.second;
-            if(v!=r)t.push_back(p[v]);
-            Q.erase(v);
+        std::unordered_set<VertexId> Q(vr.begin(), vr.end());
+        mw.emplace(Weight{0}, vr.front());
+        while (!Q.empty()) {
+            if (mw.empty())
+                throw std::domain_error("minimum spanning tree requires a connected graph");
+            VertexId v = mw.begin()->second;
             mw.erase(mw.begin());
-            for(auto & id : outgoing_edges(v)){
-                Edge ed=edge(id);
-                VertexId u = ed.u==v?ed.v:ed.u;
-                if(Q.contains(u) &&( !d.contains(u) || weight(id)<d[u])){
-                    d[u]=weight(id);
-                    mw.insert({d[u],u});
-                    p[u]=id;
+            Q.erase(v);
+            if (v != vr.front()) t.push_back(p.at(v));
+            for (EdgeId id : outgoing_edges(v)) {
+                VertexId u = target(v, id);
+                if (!Q.contains(u)) continue;
+                auto it = p.find(u);
+                if (it != p.end()) {
+                    const auto& old = weight(it->second);
+                    if (!(weight(id) < old)) continue;
+                    mw.erase({old, u});
                 }
+                p[u] = id;
+                mw.emplace(weight(id), u);
             }
         }
         return t;
@@ -352,6 +384,5 @@ namespace graphlib {
         if (result.size() != n - 1)
             throw std::domain_error( "minimum spanning tree requires a connected graph" );
         return result;
-    }
-    
+    }   
 }

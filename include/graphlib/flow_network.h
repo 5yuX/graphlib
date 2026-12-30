@@ -34,7 +34,7 @@ public:
     std::size_t remove_edges(VertexId u, VertexId v) { return graph_.remove_edges(u, v);};
     bool remove_vertex(VertexId v) { return graph_.remove_vertex(v);};
     void clear() { graph_.clear();};
-    Capacity capacity(EdgeId id) const { graph_.weight(id);};
+    Capacity capacity(EdgeId id) const { return graph_.weight(id);};
     void set_capacity(EdgeId id, Capacity c) {
         validate_capacity(c);
         graph_.set_weight(id, c);

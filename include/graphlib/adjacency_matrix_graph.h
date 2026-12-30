@@ -165,7 +165,7 @@ protected:
             throw;
         }
         ++matrix_[i][j];
-        ++matrix_[j][i];        
+        if (i != j) ++matrix_[j][i];
         ++degrees_[i];
         ++degrees_[j];
         ++next_edge_id_;
@@ -180,7 +180,7 @@ protected:
         erase_incidence(i, record.pos_u);
         if (i != j) erase_incidence(j, record.pos_v);
         --matrix_[i][j];
-        --matrix_[j][i];
+        if (i != j) --matrix_[j][i];
         --degrees_[i];
         --degrees_[j];
         edges_.erase(it);

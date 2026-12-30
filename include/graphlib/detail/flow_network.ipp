@@ -137,6 +137,9 @@ inline auto FlowNetwork<Storage, Capacity>::maximum_flow_Dinic(
          (!std::same_as<Capacity, bool>)
     inline auto FlowNetwork<Storage, Capacity>::maximum_flow_Ford_Fulkerson
     (VertexId source, VertexId sink) const -> MaxFlowResult{
+        if (!has_vertex(source) || !has_vertex(sink)) throw std::out_of_range("flow source or sink does not exist");
+        if (source == sink) throw std::invalid_argument("flow source and sink must differ");
+
         const Capacity zero = Capacity{0};
         const auto vs = vertices();
         const std::size_t n = vs.size();
@@ -193,6 +196,8 @@ inline auto FlowNetwork<Storage, Capacity>::maximum_flow_Dinic(
         };
         Capacity pushed = dfs(s,std::numeric_limits<Capacity>::max());
         while (pushed!=zero) {
+            if (pushed > std::numeric_limits<Capacity>::max() - ans.value) throw std::overflow_error("max flow value exceeds Capacity range");
+            
             ans.value+=pushed;
             std::fill(visited.begin(), visited.end(), false);
             pushed=dfs(s,std::numeric_limits<Capacity>::max());

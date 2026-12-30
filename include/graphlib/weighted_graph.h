@@ -104,7 +104,7 @@ public:
     Edge edge(EdgeId id) const { return storage_.edge(id); }
     std::vector<EdgeId> incident_edges(VertexId v) const { return storage_.incident_edges(v); }
     std::vector<VertexId> neighbors(VertexId v) const { return storage_.neighbors(v);}
-    const Graph& graph() const noexcept { return storage_; }
+    const Storage& graph() const noexcept { return storage_; }
     VertexId target(VertexId from, EdgeId id) const {
         Edge e = edge(id);
         if constexpr (std::derived_from<Storage, DirectedGraph>) {
@@ -148,8 +148,10 @@ public:
     }
 
     //赋权图算法部分
-    //Dijkstra's algorithm:仅适用于非赋权边图
+    //Dijkstra's algorithm:仅适用于非负权图
     std::unordered_map<VertexId, Weight> shortest_distance_Dijkstra(VertexId u) const ;
+    // 单源最短路，检测从源点可达的负权环
+    std::unordered_map<VertexId, Weight> shortest_distance_Bellman_Ford(VertexId s) const;
     //全源最短路径:无负权环
     using DistanceMap = std::unordered_map<VertexId, Weight>;
     using AllPairsDistances = std::unordered_map<VertexId, DistanceMap>;
@@ -161,4 +163,4 @@ public:
 
 };
 } // namespace graphlib
-#include <graphlib/detail/weigthed_graph_algorithm.ipp>
+#include <graphlib/detail/weighted_graph_algorithm.ipp>
