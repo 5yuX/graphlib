@@ -199,6 +199,7 @@ target_link_libraries(my_app PRIVATE graphlib::graphlib)
 - 两种全源算法在空图上返回空表；`Floyd_Warshall` 和 `Johnson` 检测到负环时抛出 `std::domain_error`。每个存在的顶点均有一行，行内不含不可达的终点。
 - 两种生成树算法在空图上返回空数组；非空但不连通时抛出 `std::domain_error`。仅有一个顶点且没有边时返回空数组。对 `WeightedDirected...` 调用这两个成员无法通过编译，这不是运行时异常。
 - 对浮点权值，上述接口在遇到非有限边权时抛出 `std::invalid_argument`；距离、重赋权或上界计算超出 `Weight` 可表示范围时抛出 `std::overflow_error`。有向图只沿出弧松弛，无向图可以双向通行。
+- `Johnson` 在浮点权值下可能因重赋权及距离恢复过程中的舍入误差而产生精度损失，尤其是边权数量级差异较大时。需要精确结果时，建议使用能够容纳中间计算结果的整数权值类型。
 - `graph()` 返回底层存储的只读引用。全源距离用 `dist.at(u).at(v)` 读取。先检查 `dist.at(u).contains(v)`，避免把不可达误读成距离 0。最短路接口只返回距离，不返回前驱。两种全源算法检测到负环时抛出 `std::domain_error`。无向负权边可往返形成负闭游走。请选择足以容纳中间距离的数值类型。
 
 ## 6. 有向图与流网络
